@@ -1,0 +1,7 @@
+[gd_scene format=3 uid="uid://d4escudo1jug01"]
+
+[ext_resource type="PackedScene" path="res://modelos/jugador/armas/escudo_chad.fbx" id="1_escudo_fbx"]
+
+[node name="EscudoJugador" type="Node3D"]
+
+[node name="ModeloEscudo" parent="." instance=ExtResource("1_escudo_fbx")]

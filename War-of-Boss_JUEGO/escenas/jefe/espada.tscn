@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://modelos/armas/astas_demon_slayer.glb" id="1_demon_slayer"]
+
+[node name="Sword" type="Node3D"]
+transform = Transform3D(0.088, 0, 0, 0, 0.088, 0, 0, 0, 0.088, 0, 0, 0)
+
+[node name="ModeloEspada" parent="." instance=ExtResource("1_demon_slayer")]
+transform = Transform3D(0, 0, -1, 1, 0, 0, 0, -1, 0, 0.82, 0, 3.741828)

@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://escenas/jefe/efectos/circulo_magico_fuego.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://modelos/efectos/circulo_magico_rojo_jefe.glb" id="2_model"]
+
+[node name="CirculoMagicoFuego" type="Node3D"]
+script = ExtResource("1_script")
+
+[node name="ModeloCirculo" parent="." instance=ExtResource("2_model")]

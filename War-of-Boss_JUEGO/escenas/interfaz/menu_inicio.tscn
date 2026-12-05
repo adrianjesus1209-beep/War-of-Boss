@@ -1,0 +1,349 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://escenas/interfaz/menu_inicio.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://escenas/interfaz/fondo_dual_menu.tscn" id="2_fondo"]
+[ext_resource type="AudioStream" path="res://audio/efectos/boton_hover.mp3" id="3_sfx_hover"]
+[ext_resource type="AudioStream" path="res://audio/musica/musica_menu.mp3" id="4_musica_menu"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_pill"]
+bg_color = Color(0.18, 0.04, 0.04, 0.82)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.82, 0.16, 0.14, 0.9)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+content_margin_left = 10.0
+content_margin_top = 6.0
+content_margin_right = 10.0
+content_margin_bottom = 6.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_pill_hover"]
+bg_color = Color(0.32, 0.06, 0.06, 0.92)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.98, 0.25, 0.2, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+content_margin_left = 10.0
+content_margin_top = 6.0
+content_margin_right = 10.0
+content_margin_bottom = 6.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_modal"]
+bg_color = Color(0.1, 0.03, 0.03, 0.93)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.8, 0.16, 0.14, 0.95)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[node name="MenuInicio" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1_script")
+
+[node name="FondoDualMenu" parent="." instance=ExtResource("2_fondo")]
+layout_mode = 1
+
+[node name="BloqueInferiorIzquierdo" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.038
+anchor_top = 0.585
+anchor_right = 0.935
+anchor_bottom = 0.935
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+alignment = 2
+
+[node name="FilaBotones" type="HBoxContainer" parent="BloqueInferiorIzquierdo"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="BtnStart" type="TextureButton" parent="BloqueInferiorIzquierdo/FilaBotones"]
+custom_minimum_size = Vector2(138, 58)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="BtnLoad" type="TextureButton" parent="BloqueInferiorIzquierdo/FilaBotones"]
+custom_minimum_size = Vector2(138, 58)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="BtnConfig" type="TextureButton" parent="BloqueInferiorIzquierdo/FilaBotones"]
+custom_minimum_size = Vector2(138, 58)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="BtnExit" type="TextureButton" parent="BloqueInferiorIzquierdo/FilaBotones"]
+custom_minimum_size = Vector2(138, 58)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+ignore_texture_size = true
+stretch_mode = 0
+
+[node name="TituloJuego" type="TextureRect" parent="BloqueInferiorIzquierdo"]
+custom_minimum_size = Vector2(0, 148)
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 4
+
+[node name="BarraSuperiorDerecha" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -450.0
+offset_top = 18.0
+offset_right = -20.0
+offset_bottom = 52.0
+grow_horizontal = 0
+theme_override_constants/separation = 8
+alignment = 2
+
+[node name="BtnMusica" type="Button" parent="BarraSuperiorDerecha"]
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.95, 0.85, 0.82, 1)
+theme_override_font_sizes/font_size = 13
+theme_override_styles/normal = SubResource("StyleBoxFlat_pill")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_pill_hover")
+theme_override_styles/hover = SubResource("StyleBoxFlat_pill_hover")
+text = "Music: ON"
+
+[node name="BtnDualidad" type="Button" parent="BarraSuperiorDerecha"]
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.95, 0.85, 0.82, 1)
+theme_override_font_sizes/font_size = 13
+theme_override_styles/normal = SubResource("StyleBoxFlat_pill")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_pill_hover")
+theme_override_styles/hover = SubResource("StyleBoxFlat_pill_hover")
+text = "Mode: Soldier"
+
+[node name="BtnIdioma" type="Button" parent="BarraSuperiorDerecha"]
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.95, 0.85, 0.82, 1)
+theme_override_font_sizes/font_size = 13
+theme_override_styles/normal = SubResource("StyleBoxFlat_pill")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_pill_hover")
+theme_override_styles/hover = SubResource("StyleBoxFlat_pill_hover")
+text = "Language: EN"
+
+[node name="PanelConfig" type="PanelContainer" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -190.0
+offset_top = -145.0
+offset_right = 190.0
+offset_bottom = 145.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_modal")
+
+[node name="Margin" type="MarginContainer" parent="PanelConfig"]
+layout_mode = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 20
+
+[node name="VBox" type="VBoxContainer" parent="PanelConfig/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="TituloConfig" type="Label" parent="PanelConfig/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.25, 0.22, 1)
+theme_override_font_sizes/font_size = 20
+text = "CONFIGURATION"
+horizontal_alignment = 1
+
+[node name="RowIdioma" type="HBoxContainer" parent="PanelConfig/Margin/VBox"]
+layout_mode = 2
+
+[node name="LblIdioma" type="Label" parent="PanelConfig/Margin/VBox/RowIdioma"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Idioma / Language"
+
+[node name="BtnCfgIdioma" type="Button" parent="PanelConfig/Margin/VBox/RowIdioma"]
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_pill")
+theme_override_styles/hover = SubResource("StyleBoxFlat_pill_hover")
+text = "English"
+
+[node name="RowDualidad" type="HBoxContainer" parent="PanelConfig/Margin/VBox"]
+layout_mode = 2
+
+[node name="LblDualidad" type="Label" parent="PanelConfig/Margin/VBox/RowDualidad"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Fondo / Mode"
+
+[node name="BtnCfgDualidad" type="Button" parent="PanelConfig/Margin/VBox/RowDualidad"]
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_pill")
+theme_override_styles/hover = SubResource("StyleBoxFlat_pill_hover")
+text = "Soldier"
+
+[node name="RowMusica" type="HBoxContainer" parent="PanelConfig/Margin/VBox"]
+layout_mode = 2
+
+[node name="LblMusica" type="Label" parent="PanelConfig/Margin/VBox/RowMusica"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Musica / Music"
+
+[node name="BtnCfgMusica" type="Button" parent="PanelConfig/Margin/VBox/RowMusica"]
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_pill")
+theme_override_styles/hover = SubResource("StyleBoxFlat_pill_hover")
+text = "Playing"
+
+[node name="RowVolumen" type="HBoxContainer" parent="PanelConfig/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="LblVol" type="Label" parent="PanelConfig/Margin/VBox/RowVolumen"]
+layout_mode = 2
+text = "Vol"
+
+[node name="SliderVolumen" type="HSlider" parent="PanelConfig/Margin/VBox/RowVolumen"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+value = 100.0
+
+[node name="ValorVolumen" type="Label" parent="PanelConfig/Margin/VBox/RowVolumen"]
+custom_minimum_size = Vector2(44, 0)
+layout_mode = 2
+text = "100%"
+horizontal_alignment = 2
+
+[node name="BtnCerrarConfig" type="Button" parent="PanelConfig/Margin/VBox"]
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_pill")
+theme_override_styles/hover = SubResource("StyleBoxFlat_pill_hover")
+text = "Close"
+
+[node name="PanelCargar" type="PanelContainer" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -180.0
+offset_top = -85.0
+offset_right = 180.0
+offset_bottom = 85.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_modal")
+
+[node name="Margin" type="MarginContainer" parent="PanelCargar"]
+layout_mode = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 20
+
+[node name="VBox" type="VBoxContainer" parent="PanelCargar/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="TituloCargar" type="Label" parent="PanelCargar/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.25, 0.22, 1)
+theme_override_font_sizes/font_size = 20
+text = "LOAD GAME"
+horizontal_alignment = 1
+
+[node name="DescCargar" type="Label" parent="PanelCargar/Margin/VBox"]
+layout_mode = 2
+text = "No saved games found yet."
+horizontal_alignment = 1
+
+[node name="BtnCerrarCargar" type="Button" parent="PanelCargar/Margin/VBox"]
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_pill")
+theme_override_styles/hover = SubResource("StyleBoxFlat_pill_hover")
+text = "Close"
+
+[node name="TransicionInicio" type="ColorRect" parent="."]
+visible = false
+modulate = Color(1, 1, 1, 0)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0, 0, 0, 1)
+
+[node name="LblCargando" type="Label" parent="TransicionInicio"]
+visible = false
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -220.0
+offset_top = -52.0
+offset_right = -28.0
+offset_bottom = -22.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_colors/font_color = Color(0.92, 0.2, 0.16, 1)
+theme_override_font_sizes/font_size = 18
+text = "Loading..."
+horizontal_alignment = 2
+
+[node name="SfxHoverBoton" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("3_sfx_hover")
+volume_db = -10.0
+
+[node name="MusicaMenu" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("4_musica_menu")
+volume_db = -8.0

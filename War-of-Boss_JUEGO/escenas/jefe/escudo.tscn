@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://modelos/armas/escudo.fbx" id="1_gklcl"]
+
+[node name="Shield" type="Node3D" unique_id=2102970018]
+transform = Transform3D(0.44, 0, 0, 0, 0.44, 0, 0, 0, 0.44, 0, 0, 0)
+
+[node name="EscudoModel" type="Node3D" parent="." unique_id=470915229 instance=ExtResource("1_gklcl")]
+transform = Transform3D(0.6017284, -0.00906487, 0.7986493, 0.00310408, 0.9999546, 0.00901102, -0.7986947, -0.00294312, 0.6017292, 0.031839, -0.01748, 0.042175)

@@ -1,0 +1,18 @@
+[gd_scene format=3 uid="uid://c8espada1jug01"]
+
+[ext_resource type="PackedScene" path="res://modelos/jugador/armas/espada_chad.fbx" id="1_espada_fbx"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_sword_blade"]
+size = Vector3(0.16, 0.72, 0.24)
+
+[node name="EspadaJugador" type="Node3D"]
+
+[node name="ModeloEspada" parent="." instance=ExtResource("1_espada_fbx")]
+
+[node name="Hitbox" type="Area3D" parent="."]
+monitoring = false
+monitorable = false
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Hitbox"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.16, 0)
+shape = SubResource("BoxShape3D_sword_blade")
