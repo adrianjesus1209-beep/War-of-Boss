@@ -12,9 +12,9 @@ extends CharacterBody3D
 @export var current_health: int = 650             # Puntos de salud actuales.
 @export var shield_max_health: int = 200          # Vida maxima del escudo del Coloso (se rompe tras absorber suficientes impactos).
 @export var shield_health: int = 200              # Vida actual del escudo antes de romperse.
-@export var move_speed: float = 1.99              # Velocidad base imponente.
+@export var move_speed: float = 1.53              # Velocidad base imponente (+10% sobre 1.39).
 @export var attack_range: float = 3.1             # Distancia estandar para golpear cuerpo a cuerpo.
-@export var attack_cooldown: float = 1.61         # Tiempo de espera base entre ataques consecutivos.
+@export var attack_cooldown: float = 2.09         # Tiempo de espera base entre ataques consecutivos (+10% cadencia).
 @export var summon_interact_radius: float = 6.2   # Distancia maxima horizontal para mostrar "Interactuar" sobre el circulo.
 @export var debug_iniciar_en_fase_2: bool = false # Opcion de depuracion para invocar directamente al Coloso al iniciar.
 @export var mostrar_arbol_ia_en_pantalla: bool = true # Muestra el arbol de decisiones textual en vivo (tecla F1).
@@ -28,6 +28,7 @@ const SUMMON_CIRCLE_BASE_DIAMETER: float = 10.4486
 const SOLDIER_SCENE_PATH: String = "res://modelos/jefe/JEFE.fbx"
 const SWORD_SCENE_PATH: String = "res://escenas/jefe/espada.tscn"
 const SHIELD_SCENE_PATH: String = "res://escenas/jefe/escudo.tscn"
+const FINAL_PHASE_MUSIC_PATH: String = "res://audio/musica/musica_fase_final.mp3"
 
 # Referencias directas a la jerarquia de nodos visuales y de efectos:
 @onready var visuals: Node3D = $Visuals                                  # Contenedor raiz de los modelos visuales.
@@ -43,6 +44,7 @@ var soldier_model: Node3D = null                                         # Model
 # Variables de control de estado de la Inteligencia Artificial:
 var current_phase: int = 2              # Fase activa (2=Desarmado, 3=Tactico, 4=Cazador, 5=Berserker).
 var is_boss_summoned: bool = false      # Verdadero tras interactuar con el circulo de invocacion.
+var is_defeated: bool = false           # Verdadero una vez iniciada la secuencia de derrota.
 var is_evolving: bool = false           # Verdadero durante la secuencia de invocacion de Gaius.
 var is_acting: bool = false             # Verdadero mientras ejecuta una animacion activa.
 var is_uninterruptible: bool = false    # Verdadero solo en transiciones cinematicas cortas (invocar armas / evolucion).
@@ -98,7 +100,7 @@ func _get_gestor_ia():
 
 # Umbrales de salud del Coloso alargados (650 HP maximos repartidos en Fases 2, 3, 4 y 5 para un combate mas exigente):
 const COLOSO_MAX_HP: int = 650
-const BOSS_SPEED_SCALE_FACTOR: float = 0.90 # Reduccion uniforme del 10% en velocidad de animaciones y ataques en todas las fases.
+const BOSS_SPEED_SCALE_FACTOR: float = 0.693 # +10% sobre 0.63 en velocidad de animaciones y ataques en todas las fases.
 const PHASE_3_THRESHOLD: int = 520      # Al bajar a 520 HP pasa a Fase 3 (invoca armas y activa el Escudo Real).
 const PHASE_4_THRESHOLD: int = 360      # Al bajar a 360 HP pasa a Fase 4 (Prediccion, Parry, Slashes y Casting).
 const PHASE_5_THRESHOLD: int = 180      # Al bajar a 180 HP pasa a Fase 5 (IA Maestra Berserker: Carrera con Escudo, Salto y Combo).
@@ -145,6 +147,9 @@ var ai_audit_label: RichTextLabel = null    # Texto enriquecido con las ramas ac
 var ai_audit_override_detail: String = ""
 var ai_audit_override_timer: float = 0.0
 var ai_audit_refresh_timer: float = 0.0
+var _final_music_player: AudioStreamPlayer = null
+var _final_music_tween: Tween = null
+var _final_music_stream: AudioStreamMP3 = null
 
 # Nodos del cristal de invocacion interactuable (sustituye al antiguo circulo interactuable):
 var summon_circle_root: Node3D = null
@@ -2819,9 +2824,9 @@ func _enter_phase_3_tactical() -> void:
 	current_phase = 3
 	is_summoning_weapons = true
 	velocity = Vector3.ZERO
-	move_speed = 2.12
+	move_speed = 1.63
 	attack_range = 3.3
-	attack_cooldown = 1.50
+	attack_cooldown = 1.95
 
 	if player:
 		var target_pos: Vector3 = Vector3(player.global_position.x, global_position.y, player.global_position.z)
@@ -2885,9 +2890,9 @@ func _enter_phase_4_relentless() -> void:
 		_materialize_weapons()
 	current_phase = 4
 	is_crouching_mode = false
-	move_speed = 2.31
+	move_speed = 1.78
 	attack_range = 3.5
-	attack_cooldown = 1.33
+	attack_cooldown = 1.73
 	velocity = Vector3.ZERO
 
 	play_action("ss_power_up", 1.5 * BOSS_SPEED_SCALE_FACTOR, 1.05 / BOSS_SPEED_SCALE_FACTOR)
@@ -2905,10 +2910,10 @@ func _enter_phase_5_berserker() -> void:
 		_materialize_weapons()
 	current_phase = 5
 	is_crouching_mode = false
-	move_speed = 2.56
+	move_speed = 1.97
 	attack_range = 3.6
-	attack_cooldown = 1.17
-	charge_cooldown = 1.5
+	attack_cooldown = 1.52
+	charge_cooldown = 1.95
 	velocity = Vector3.ZERO
 
 	play_action("ss_sheath_2", 1.45 * BOSS_SPEED_SCALE_FACTOR, 0.70 / BOSS_SPEED_SCALE_FACTOR)
@@ -2916,6 +2921,7 @@ func _enter_phase_5_berserker() -> void:
 	_trigger_shockwave()
 	if player and player.has_method("shake_camera"):
 		player.shake_camera(0.55, 0.70)
+	_start_final_phase_music_loop()
 	_update_label()
 
 # Inicia la invocacion cinematica de Gaius desde el circulo rojo interactuable.
@@ -3004,9 +3010,9 @@ func _finish_summoning_boss() -> void:
 		ds_damage_label.text = ""
 	if ds_bar_root:
 		ds_bar_root.visible = true
-	move_speed = 1.99
+	move_speed = 1.53
 	attack_range = 3.1
-	attack_cooldown = 1.61
+	attack_cooldown = 2.09
 
 	if evolution_light:
 		var tween = create_tween()
@@ -3091,7 +3097,11 @@ func _update_label() -> void:
 
 # Secuencia final de muerte al ser derrotado el jefe: reproduce exclusivamente ss_death_1.res (donde se tira al suelo).
 func _die() -> void:
+	if is_defeated:
+		return
+	is_defeated = true
 	_cancel_current_action()
+	_play_defeat_music_crescendo()
 	is_acting = true
 	is_uninterruptible = true
 	is_charging = false
@@ -3150,6 +3160,7 @@ func obtener_estado_guardado() -> Dictionary:
 # Restaura por completo el estado visual, fisico, HUD y fase del jefe desde una instantanea guardada:
 func aplicar_estado_guardado(datos: Dictionary) -> void:
 	_cancel_current_action()
+	is_defeated = false
 	is_evolving = false
 	is_summoning_weapons = false
 	is_charging = false
@@ -3159,6 +3170,7 @@ func aplicar_estado_guardado(datos: Dictionary) -> void:
 	velocity = Vector3.ZERO
 
 	if not bool(datos.get("is_boss_summoned", false)):
+		_stop_final_phase_music()
 		is_boss_summoned = false
 		current_phase = 2
 		max_health = COLOSO_MAX_HP
@@ -3228,22 +3240,22 @@ func aplicar_estado_guardado(datos: Dictionary) -> void:
 
 	match current_phase:
 		2:
-			move_speed = 1.99
+			move_speed = 1.53
 			attack_range = 3.1
-			attack_cooldown = 1.61
+			attack_cooldown = 2.09
 		3:
-			move_speed = 2.12
+			move_speed = 1.63
 			attack_range = 3.3
-			attack_cooldown = 1.50
+			attack_cooldown = 1.95
 		4:
-			move_speed = 2.31
+			move_speed = 1.78
 			attack_range = 3.5
-			attack_cooldown = 1.33
+			attack_cooldown = 1.73
 		5:
-			move_speed = 2.56
+			move_speed = 1.97
 			attack_range = 3.6
-			attack_cooldown = 1.17
-			charge_cooldown = 1.5
+			attack_cooldown = 1.52
+			charge_cooldown = 1.95
 
 	var wants_weapons: bool = (current_phase >= 3) or bool(datos.get("has_weapons", false))
 	is_shield_broken = bool(datos.get("is_shield_broken", false))
@@ -3284,5 +3296,65 @@ func aplicar_estado_guardado(datos: Dictionary) -> void:
 
 	attack_timer = 0.85
 	_sync_sword_grip_state()
+	if current_phase == 5:
+		_start_final_phase_music_loop()
+	else:
+		_stop_final_phase_music()
 	_update_label()
 	_play_phase_idle()
+
+
+func _ensure_final_music_player() -> AudioStreamPlayer:
+	if _final_music_player == null or not is_instance_valid(_final_music_player):
+		_final_music_player = AudioStreamPlayer.new()
+		_final_music_player.name = "MusicaFaseFinal"
+		_final_music_player.bus = &"Master"
+		_final_music_player.process_mode = Node.PROCESS_MODE_INHERIT
+		add_child(_final_music_player)
+	if _final_music_stream == null:
+		var loaded := ResourceLoader.load(FINAL_PHASE_MUSIC_PATH)
+		if loaded is AudioStreamMP3:
+			_final_music_stream = (loaded as AudioStreamMP3).duplicate() as AudioStreamMP3
+	if _final_music_stream != null and _final_music_player.stream != _final_music_stream:
+		_final_music_player.stream = _final_music_stream
+	return _final_music_player
+
+
+func _cancel_final_music_tween() -> void:
+	if _final_music_tween != null and is_instance_valid(_final_music_tween):
+		_final_music_tween.kill()
+	_final_music_tween = null
+
+
+func _start_final_phase_music_loop() -> void:
+	var player_audio := _ensure_final_music_player()
+	if _final_music_stream == null:
+		return
+	_cancel_final_music_tween()
+	var already_looping: bool = player_audio.playing and _final_music_stream.loop
+	_final_music_stream.loop = true
+	if not already_looping:
+		player_audio.stop()
+		player_audio.volume_db = -14.0
+		player_audio.play(0.0)
+	_final_music_tween = create_tween()
+	_final_music_tween.tween_property(player_audio, "volume_db", -2.0, 1.2)
+
+
+func _play_defeat_music_crescendo() -> void:
+	var player_audio := _ensure_final_music_player()
+	if _final_music_stream == null:
+		return
+	_cancel_final_music_tween()
+	player_audio.stop()
+	_final_music_stream.loop = false
+	player_audio.volume_db = -20.0
+	player_audio.play(0.0)
+	_final_music_tween = create_tween()
+	_final_music_tween.tween_property(player_audio, "volume_db", 1.5, 18.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+func _stop_final_phase_music() -> void:
+	_cancel_final_music_tween()
+	if _final_music_player != null and is_instance_valid(_final_music_player):
+		_final_music_player.stop()

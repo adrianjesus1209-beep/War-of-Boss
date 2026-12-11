@@ -5,13 +5,13 @@ extends CharacterBody3D
 # con escudo, combo de 3 ataques con espada y camara dinamica de seguimiento al objetivo
 # adaptada de war-of-boss/scripts/camara.gd.
 
-@export var walk_speed: float = 5.3
-@export var sprint_speed: float = 8.5
+@export var walk_speed: float = 5.83
+@export var sprint_speed: float = 9.35
 @export var jump_velocity: float = 4.6
 @export var acceleration: float = 11.0
 @export var mouse_sensitivity: float = 0.003
 @export var rotation_speed: float = 10.5
-@export var roll_fallback_speed: float = 7.5
+@export var roll_fallback_speed: float = 10.2
 @export var fall_limit_y: float = -12.0
 @export var respawn_safety_offset: Vector3 = Vector3(0.0, 0.25, 0.0)
 
@@ -78,11 +78,15 @@ const ATTACK_DAMAGES: Dictionary = {
 	2: 26,
 	3: 38,
 }
+const SOLDIER_ANIM_SPEED_SCALE: float = 1.21
+const SPACE_DOUBLE_TAP_WINDOW: float = 0.22
+const ROLL_DISTANCE_MULTIPLIER: float = 1.38
 
 var initial_spawn_position: Vector3 = Vector3.ZERO
 var initial_spawn_rotation_y: float = 0.0
 
 @onready var camera_pivot: Node3D = $CameraPivot
+@onready var spring_arm: SpringArm3D = $CameraPivot/SpringArm3D
 @onready var visuals: Node3D = $Visuals
 @onready var modelo_soldado: Node3D = $Visuals/ModeloSoldado
 @onready var camera: Camera3D = $CameraPivot/SpringArm3D/Camera3D
@@ -106,11 +110,14 @@ var is_dodging: bool = false
 var dodge_timer: float = 0.0
 var dodge_cooldown: float = 0.0
 var dodge_dir: Vector3 = Vector3.FORWARD
+var _space_double_tap_timer: float = 0.0
+var _pending_single_jump: bool = false
 
 var combo_step: int = 0
 var attack_state_elapsed: float = 0.0
 var _last_tracked_node: StringName = &""
 var _swing_hit_ids: Dictionary = {}
+var _last_attack_input_msec: int = 0
 
 # Empuje (Knockback) ante golpes bloqueados o circulos magicos del jefe:
 var knockback_velocity: Vector3 = Vector3.ZERO
@@ -122,6 +129,8 @@ var _was_in_air: bool = false
 var _air_time: float = 0.0
 var _land_lock_timer: float = 0.0
 var _last_cam_dir_to_enemy: Vector3 = Vector3.FORWARD
+var _cam_yaw: float = 0.0
+var _cam_pitch: float = deg_to_rad(-14.0)
 
 
 func _ready() -> void:
@@ -132,6 +141,18 @@ func _ready() -> void:
 	initial_spawn_position = global_position
 	if visuals:
 		initial_spawn_rotation_y = visuals.rotation.y
+
+	if spring_arm:
+		var cam_sphere := SphereShape3D.new()
+		cam_sphere.radius = 0.24
+		spring_arm.shape = cam_sphere
+		spring_arm.spring_length = cam_distance_behind
+		spring_arm.margin = 0.25
+		spring_arm.collision_mask = 1
+		spring_arm.add_excluded_object(get_rid())
+		var boss_body := get_tree().get_first_node_in_group("boss") as CollisionObject3D if get_tree() else null
+		if boss_body:
+			spring_arm.add_excluded_object(boss_body.get_rid())
 
 	if camera_pivot:
 		camera_pivot.top_level = true
@@ -146,13 +167,10 @@ func _snap_tracking_camera_immediate() -> void:
 		var diff := Vector3(boss_node.global_position.x - global_position.x, 0.0, boss_node.global_position.z - global_position.z)
 		if diff.length_squared() > 0.01:
 			_last_cam_dir_to_enemy = diff.normalized()
-		camera_pivot.global_position = global_position - (_last_cam_dir_to_enemy * cam_distance_behind) + Vector3(0.0, cam_height_offset, 0.0)
-		var enemy_pos := _get_camera_focus_point(boss_node)
-		if Vector2(enemy_pos.x - camera_pivot.global_position.x, enemy_pos.z - camera_pivot.global_position.z).length() > 0.05:
-			camera_pivot.look_at(enemy_pos, Vector3.UP)
-			camera_pivot.global_transform.basis = camera_pivot.global_transform.basis.orthonormalized()
-	else:
-		camera_pivot.global_position = global_position - (_last_cam_dir_to_enemy * cam_distance_behind) + Vector3(0.0, cam_height_offset, 0.0)
+			_cam_yaw = atan2(-_last_cam_dir_to_enemy.x, -_last_cam_dir_to_enemy.z)
+	_cam_pitch = deg_to_rad(-14.0)
+	camera_pivot.global_position = global_position + Vector3(0.0, 1.65, 0.0)
+	camera_pivot.global_rotation = Vector3(_cam_pitch, _cam_yaw, 0.0)
 
 
 func _get_camera_focus_point(boss_node: Node3D) -> Vector3:
@@ -171,25 +189,9 @@ func _process(delta: float) -> void:
 func _update_tracking_camera(delta: float) -> void:
 	if not camera_pivot or not is_inside_tree():
 		return
-	var boss_node := get_tree().get_first_node_in_group("boss") as Node3D if get_tree() else null
-	if boss_node and is_instance_valid(boss_node):
-		# Exacta logica de seguimiento de war-of-boss/scripts/camara.gd:
-		var flat_diff := Vector3(boss_node.global_position.x - global_position.x, 0.0, boss_node.global_position.z - global_position.z)
-		if flat_diff.length_squared() > 0.04:
-			_last_cam_dir_to_enemy = flat_diff.normalized()
-
-		var target_pos: Vector3 = global_position - (_last_cam_dir_to_enemy * cam_distance_behind) + Vector3(0.0, cam_height_offset, 0.0)
-		camera_pivot.global_position = camera_pivot.global_position.lerp(target_pos, clampf(cam_follow_speed * delta, 0.0, 1.0))
-
-		var enemy_pos: Vector3 = _get_camera_focus_point(boss_node)
-		var look_flat := Vector2(enemy_pos.x - camera_pivot.global_position.x, enemy_pos.z - camera_pivot.global_position.z)
-		if look_flat.length() > 0.05:
-			var target_transform: Transform3D = camera_pivot.global_transform.looking_at(enemy_pos, Vector3.UP)
-			camera_pivot.global_transform = camera_pivot.global_transform.interpolate_with(target_transform, clampf(cam_rotation_speed * delta, 0.0, 1.0))
-			camera_pivot.global_transform.basis = camera_pivot.global_transform.basis.orthonormalized()
-	else:
-		var target_pos: Vector3 = global_position - (_last_cam_dir_to_enemy * cam_distance_behind) + Vector3(0.0, cam_height_offset, 0.0)
-		camera_pivot.global_position = camera_pivot.global_position.lerp(target_pos, clampf(cam_follow_speed * delta, 0.0, 1.0))
+	var target_pivot_pos: Vector3 = global_position + Vector3(0.0, 1.65, 0.0)
+	camera_pivot.global_position = camera_pivot.global_position.lerp(target_pivot_pos, clampf(cam_follow_speed * delta, 0.0, 1.0))
+	camera_pivot.global_rotation = Vector3(_cam_pitch, _cam_yaw, 0.0)
 
 
 func _setup_knight_rig_and_animations() -> void:
@@ -334,20 +336,21 @@ func _setup_knight_rig_and_animations() -> void:
 	sm.add_transition(&"DefenseEnter", &"DefenseExit", _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_IMMEDIATE, 0.08, false, &""))
 	sm.add_transition(&"DefenseHold", &"DefenseExit", _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_IMMEDIATE, 0.08, false, &""))
 	sm.add_transition(&"DefenseExit", &"DefenseEnter", _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_IMMEDIATE, 0.08, false, &""))
-	sm.add_transition(&"DefenseExit", &"Movement", _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_AT_END, 0.12, true, &""))
+	sm.add_transition(&"DefenseExit", &"Movement", _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_AT_END, 0.16, true, &""))
 
 	# Salto:
 	sm.add_transition(&"Movement", &"Jump_Start", _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_IMMEDIATE, 0.06, false, &""))
+	sm.add_transition(&"Movement", &"Jump_Air", _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_IMMEDIATE, 0.14, false, &""))
 	sm.add_transition(&"Jump_Land", &"Jump_Start", _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_IMMEDIATE, 0.06, false, &""))
-	sm.add_transition(&"Jump_Start", &"Jump_Air", _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_AT_END, 0.08, true, &""))
-	sm.add_transition(&"Jump_Start", &"Jump_Land", _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_IMMEDIATE, 0.08, false, &""))
-	sm.add_transition(&"Jump_Air", &"Jump_Land", _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_IMMEDIATE, 0.08, false, &""))
-	sm.add_transition(&"Movement", &"Jump_Land", _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_IMMEDIATE, 0.08, false, &""))
-	sm.add_transition(&"Jump_Land", &"Movement", _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_AT_END, 0.12, true, &""))
+	sm.add_transition(&"Jump_Start", &"Jump_Air", _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_AT_END, 0.14, true, &""))
+	sm.add_transition(&"Jump_Start", &"Jump_Land", _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_IMMEDIATE, 0.10, false, &""))
+	sm.add_transition(&"Jump_Air", &"Jump_Land", _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_IMMEDIATE, 0.10, false, &""))
+	sm.add_transition(&"Movement", &"Jump_Land", _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_IMMEDIATE, 0.10, false, &""))
+	sm.add_transition(&"Jump_Land", &"Movement", _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_AT_END, 0.16, true, &""))
 
 	# Esquiva:
 	sm.add_transition(&"Movement", &"Roll", _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_IMMEDIATE, 0.06, false, &""))
-	sm.add_transition(&"Roll", &"Movement", _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_AT_END, 0.14, true, &""))
+	sm.add_transition(&"Roll", &"Movement", _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_AT_END, 0.16, true, &""))
 
 	# Combo x3:
 	sm.add_transition(&"Movement", &"Attack1", _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_IMMEDIATE, 0.06, false, &""))
@@ -359,7 +362,7 @@ func _setup_knight_rig_and_animations() -> void:
 	t_a1_rec.priority = 2
 	sm.add_transition(&"Attack1", &"Attack1Rec", t_a1_rec)
 	sm.add_transition(&"Attack1Rec", &"Attack2", _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_IMMEDIATE, 0.07, true, &"atacar_2"))
-	var t_rec1_mov := _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_IMMEDIATE, 0.12, true, &"salir_rec")
+	var t_rec1_mov := _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_IMMEDIATE, 0.18, true, &"salir_rec")
 	sm.add_transition(&"Attack1Rec", &"Movement", t_rec1_mov)
 	sm.add_transition(&"Attack1Rec", &"DefenseEnter", _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_IMMEDIATE, 0.08, false, &""))
 
@@ -370,22 +373,30 @@ func _setup_knight_rig_and_animations() -> void:
 	t_a2_rec.priority = 2
 	sm.add_transition(&"Attack2", &"Attack2Rec", t_a2_rec)
 	sm.add_transition(&"Attack2Rec", &"Attack3", _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_IMMEDIATE, 0.07, true, &"atacar_3"))
-	var t_rec2_mov := _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_IMMEDIATE, 0.12, true, &"salir_rec")
+	var t_rec2_mov := _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_IMMEDIATE, 0.18, true, &"salir_rec")
 	sm.add_transition(&"Attack2Rec", &"Movement", t_rec2_mov)
 	sm.add_transition(&"Attack2Rec", &"DefenseEnter", _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_IMMEDIATE, 0.08, false, &""))
 
-	sm.add_transition(&"Attack3", &"Movement", _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_AT_END, 0.14, true, &""))
+	sm.add_transition(&"Attack3", &"Movement", _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_AT_END, 0.18, true, &""))
 
-	# Cancelacion rapida hacia Roll desde cualquier estado terrestre o de combate:
-	for state_name: StringName in [&"Attack1", &"Attack1Rec", &"Attack2", &"Attack2Rec", &"Attack3", &"DefenseEnter", &"DefenseHold", &"DefenseExit", &"Jump_Land"]:
+	# Cancelacion rapida hacia Roll desde cualquier estado terrestre, de combate o inicio de salto:
+	for state_name: StringName in [&"Attack1", &"Attack1Rec", &"Attack2", &"Attack2Rec", &"Attack3", &"DefenseEnter", &"DefenseHold", &"DefenseExit", &"Jump_Land", &"Jump_Start", &"Jump_Air"]:
 		sm.add_transition(state_name, &"Roll", _make_trans(AnimationNodeStateMachineTransition.SWITCH_MODE_IMMEDIATE, 0.06, false, &""))
 
-	anim_tree.tree_root = sm
+	var root_bt := AnimationNodeBlendTree.new()
+	root_bt.add_node(&"StateMachine", sm, Vector2(0, 0))
+	var global_ts := AnimationNodeTimeScale.new()
+	root_bt.add_node(&"GlobalTimeScale", global_ts, Vector2(260, 0))
+	root_bt.connect_node(&"GlobalTimeScale", 0, &"StateMachine")
+	root_bt.connect_node(&"output", 0, &"GlobalTimeScale")
+
+	anim_tree.tree_root = root_bt
 	modelo_soldado.add_child(anim_tree)
 	anim_tree.anim_player = anim_tree.get_path_to(anim_player)
 	anim_tree.active = true
-	anim_tree.set(&"parameters/Roll/TimeScale/scale", 1.05)
-	state_machine = anim_tree.get(&"parameters/playback") as AnimationNodeStateMachinePlayback
+	anim_tree.set(&"parameters/GlobalTimeScale/scale", SOLDIER_ANIM_SPEED_SCALE)
+	anim_tree.set(&"parameters/StateMachine/Roll/TimeScale/scale", 1.05)
+	state_machine = anim_tree.get(&"parameters/StateMachine/playback") as AnimationNodeStateMachinePlayback
 
 
 func _resolve_anim_name(primary: StringName, fallback: StringName) -> StringName:
@@ -414,7 +425,11 @@ func _make_trans(switch_mode: AnimationNodeStateMachineTransition.SwitchMode, xf
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var mm := event as InputEventMouseMotion
+		_cam_yaw -= mm.relative.x * mouse_sensitivity
+		_cam_pitch = clampf(_cam_pitch - mm.relative.y * mouse_sensitivity, deg_to_rad(-55.0), deg_to_rad(32.0))
+	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
 			if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
@@ -433,8 +448,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey:
 		var k := event as InputEventKey
 		if k.pressed and not k.echo and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			if k.physical_keycode == KEY_Q or k.physical_keycode == KEY_CTRL:
-				start_dodge_roll()
+			if k.physical_keycode == KEY_SPACE:
+				if _space_double_tap_timer > 0.0:
+					_space_double_tap_timer = 0.0
+					_pending_single_jump = false
+					start_dodge_roll(true)
+				else:
+					_space_double_tap_timer = SPACE_DOUBLE_TAP_WINDOW
+					_pending_single_jump = true
 			elif k.physical_keycode == KEY_F:
 				handle_attack_input()
 
@@ -442,6 +463,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func handle_attack_input() -> void:
 	if is_blocking or is_dodging or not is_on_floor():
 		return
+	var now_msec: int = Time.get_ticks_msec()
+	if now_msec - _last_attack_input_msec < 140:
+		return
+	_last_attack_input_msec = now_msec
 	var current_node := _get_current_anim_node()
 	if combo_step == 0 and current_node in [&"Movement", &"Jump_Land", &"DefenseExit", &""]:
 		combo_step = 1
@@ -449,25 +474,28 @@ func handle_attack_input() -> void:
 		_swing_hit_ids.clear()
 		_face_combat_target_or_camera()
 		if anim_tree:
-			anim_tree.set(&"parameters/conditions/atacar_2", false)
-			anim_tree.set(&"parameters/conditions/atacar_3", false)
-			anim_tree.set(&"parameters/conditions/salir_rec", false)
+			anim_tree.set(&"parameters/StateMachine/conditions/atacar_2", false)
+			anim_tree.set(&"parameters/StateMachine/conditions/atacar_3", false)
+			anim_tree.set(&"parameters/StateMachine/conditions/salir_rec", false)
 		if state_machine:
 			state_machine.travel(&"Attack1")
-	elif combo_step == 1 and (current_node == &"Attack1" or current_node == &"Attack1Rec"):
+	elif current_node == &"Attack1Rec" or (current_node == &"Attack1" and _last_tracked_node == &"Attack1" and attack_state_elapsed >= 0.16 / SOLDIER_ANIM_SPEED_SCALE):
 		if anim_tree:
-			anim_tree.set(&"parameters/conditions/atacar_2", true)
-	elif combo_step == 2 and (current_node == &"Attack2" or current_node == &"Attack2Rec"):
+			anim_tree.set(&"parameters/StateMachine/conditions/atacar_2", true)
+	elif current_node == &"Attack2Rec" or (current_node == &"Attack2" and _last_tracked_node == &"Attack2" and attack_state_elapsed >= 0.18 / SOLDIER_ANIM_SPEED_SCALE):
 		if anim_tree:
-			anim_tree.set(&"parameters/conditions/atacar_3", true)
+			anim_tree.set(&"parameters/StateMachine/conditions/atacar_3", true)
 
 
-func start_dodge_roll() -> void:
-	if dodge_cooldown > 0.0 or is_dodging or not is_on_floor():
+func start_dodge_roll(allow_early_jump_cancel: bool = false) -> void:
+	var can_air_cancel: bool = allow_early_jump_cancel and _air_time <= 0.35
+	if dodge_cooldown > 0.0 or is_dodging or (not is_on_floor() and not can_air_cancel):
 		return
 	_cancel_combo_state()
 	_set_blocking_state(false)
 	block_active_timer = 0.0
+	if not is_on_floor():
+		velocity.y = minf(velocity.y, 0.0)
 
 	var move_input := _get_camera_relative_move_dir(_read_move_input_vector())
 	if move_input.length_squared() > 0.01:
@@ -481,7 +509,7 @@ func start_dodge_roll() -> void:
 		visuals.rotation.y = atan2(-dodge_dir.x, -dodge_dir.z)
 
 	is_dodging = true
-	dodge_timer = 0.46
+	dodge_timer = 0.46 / SOLDIER_ANIM_SPEED_SCALE
 	dodge_cooldown = 0.65
 	if state_machine:
 		state_machine.travel(&"Roll")
@@ -492,9 +520,9 @@ func _cancel_combo_state() -> void:
 	attack_state_elapsed = 0.0
 	_swing_hit_ids.clear()
 	if anim_tree:
-		anim_tree.set(&"parameters/conditions/atacar_2", false)
-		anim_tree.set(&"parameters/conditions/atacar_3", false)
-		anim_tree.set(&"parameters/conditions/salir_rec", false)
+		anim_tree.set(&"parameters/StateMachine/conditions/atacar_2", false)
+		anim_tree.set(&"parameters/StateMachine/conditions/atacar_3", false)
+		anim_tree.set(&"parameters/StateMachine/conditions/salir_rec", false)
 	_set_sword_hitbox_enabled(false)
 
 
@@ -585,6 +613,8 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= gravity * delta
 		_was_in_air = true
 		_air_time += delta
+		if _air_time >= 0.16 and current_node == &"Movement" and combo_step == 0 and not is_dodging and not is_blocking and state_machine:
+			state_machine.travel(&"Jump_Air")
 	else:
 		if _was_in_air:
 			var air_dur: float = _air_time
@@ -592,7 +622,7 @@ func _physics_process(delta: float) -> void:
 			_air_time = 0.0
 			if (air_dur >= 0.16 or current_node in [&"Jump_Start", &"Jump_Air"]) and combo_step == 0 and not is_dodging and not is_blocking and state_machine:
 				state_machine.travel(&"Jump_Land")
-				_land_lock_timer = 0.14
+				_land_lock_timer = 0.08
 
 	# Empuje por bloqueo o circulo magico:
 	if knockback_timer > 0.0:
@@ -605,12 +635,15 @@ func _physics_process(delta: float) -> void:
 			teleport_to_initial_position()
 		return
 
-	# Salto:
-	var wants_jump: bool = Input.is_physical_key_pressed(KEY_SPACE) or Input.is_action_just_pressed("ui_accept")
-	if wants_jump and is_on_floor() and combo_step == 0 and not is_dodging and not is_blocking:
-		velocity.y = jump_velocity
-		if state_machine:
-			state_machine.travel(&"Jump_Start")
+	# Salto diferido: espera la ventana de doble toque para que doble Espacio gire sin saltar antes:
+	if _space_double_tap_timer > 0.0:
+		_space_double_tap_timer = maxf(0.0, _space_double_tap_timer - delta)
+		if _space_double_tap_timer <= 0.0 and _pending_single_jump:
+			_pending_single_jump = false
+			if is_on_floor() and combo_step == 0 and not is_dodging and not is_blocking:
+				velocity.y = jump_velocity
+				if state_machine:
+					state_machine.travel(&"Jump_Start")
 
 	# Extrae root motion en espacio mundial para ataques y esquiva:
 	var rm_world := Vector3.ZERO
@@ -624,10 +657,10 @@ func _physics_process(delta: float) -> void:
 		if modelo_soldado:
 			modelo_soldado.rotation.z = lerp(modelo_soldado.rotation.z, 0.0, 14.0 * delta)
 		dodge_timer -= delta
-		var rm_vel := rm_world / maxf(delta, 0.001)
+		var rm_vel := (rm_world / maxf(delta, 0.001)) * ROLL_DISTANCE_MULTIPLIER
 		if rm_vel.length_squared() > 0.5:
-			velocity.x = clampf(rm_vel.x, -12.0, 12.0)
-			velocity.z = clampf(rm_vel.z, -12.0, 12.0)
+			velocity.x = clampf(rm_vel.x, -16.0, 16.0)
+			velocity.z = clampf(rm_vel.z, -16.0, 16.0)
 		else:
 			velocity.x = dodge_dir.x * roll_fallback_speed
 			velocity.z = dodge_dir.z * roll_fallback_speed
@@ -643,13 +676,13 @@ func _physics_process(delta: float) -> void:
 			modelo_soldado.rotation.z = lerp(modelo_soldado.rotation.z, 0.0, 14.0 * delta)
 		if current_node in [&"Attack1Rec", &"Attack2Rec"] and anim_tree:
 			var rec_move := _read_move_input_vector()
-			var rec_dur := 0.44 if current_node == &"Attack1Rec" else 0.47
+			var rec_dur := (0.44 if current_node == &"Attack1Rec" else 0.47) / SOLDIER_ANIM_SPEED_SCALE
 			if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 				_cancel_combo_state()
 				block_active_timer = 0.32
 				_set_blocking_state(true)
-			elif attack_state_elapsed >= rec_dur or (attack_state_elapsed >= 0.16 and rec_move != Vector2.ZERO and not bool(anim_tree.get(&"parameters/conditions/atacar_2")) and not bool(anim_tree.get(&"parameters/conditions/atacar_3"))):
-				anim_tree.set(&"parameters/conditions/salir_rec", true)
+			elif attack_state_elapsed >= rec_dur or (attack_state_elapsed >= 0.16 / SOLDIER_ANIM_SPEED_SCALE and rec_move != Vector2.ZERO and not bool(anim_tree.get(&"parameters/StateMachine/conditions/atacar_2")) and not bool(anim_tree.get(&"parameters/StateMachine/conditions/atacar_3"))):
+				anim_tree.set(&"parameters/StateMachine/conditions/salir_rec", true)
 				combo_step = 0
 				_swing_hit_ids.clear()
 				_set_sword_hitbox_enabled(false)
@@ -701,13 +734,15 @@ func _physics_process(delta: float) -> void:
 			target_blend = clampf((horiz_speed / maxf(walk_speed, 0.1)) * 0.5, 0.0, 0.5)
 		else:
 			target_blend = 0.5 + clampf((horiz_speed - walk_speed) / maxf(0.1, sprint_speed - walk_speed), 0.0, 1.0) * 0.5
-	var target_def_blend: float = 1.0 if (is_blocking and (move_direction != Vector3.ZERO or horiz_speed > 0.3)) else 0.0
+	var target_def_blend: float = 0.0
+	if is_blocking and move_direction != Vector3.ZERO and horiz_speed > 0.25:
+		target_def_blend = clampf(horiz_speed / maxf(walk_speed * 0.45, 0.1), 0.0, 1.0)
 
 	if anim_tree:
-		var cur_blend: float = float(anim_tree.get(&"parameters/Movement/blend_position"))
-		anim_tree.set(&"parameters/Movement/blend_position", move_toward(cur_blend, target_blend, 7.5 * delta))
-		var cur_def_blend: float = float(anim_tree.get(&"parameters/DefenseHold/blend_position"))
-		anim_tree.set(&"parameters/DefenseHold/blend_position", move_toward(cur_def_blend, target_def_blend, 8.5 * delta))
+		var cur_blend: float = float(anim_tree.get(&"parameters/StateMachine/Movement/blend_position"))
+		anim_tree.set(&"parameters/StateMachine/Movement/blend_position", lerpf(cur_blend, target_blend, 1.0 - exp(-10.0 * delta)))
+		var cur_def_blend: float = float(anim_tree.get(&"parameters/StateMachine/DefenseHold/blend_position"))
+		anim_tree.set(&"parameters/StateMachine/DefenseHold/blend_position", lerpf(cur_def_blend, target_def_blend, 1.0 - exp(-12.0 * delta)))
 
 	# Permite salir de Jump_Land inmediatamente al empezar a moverse tras el breve toque al suelo:
 	if current_node == &"Jump_Land" and move_direction != Vector3.ZERO and _land_lock_timer <= 0.0 and state_machine:
@@ -730,18 +765,18 @@ func _sync_combat_state_transitions(current_node: StringName, delta: float) -> v
 			_swing_hit_ids.clear()
 			_face_combat_target_or_camera()
 			if anim_tree:
-				anim_tree.set(&"parameters/conditions/atacar_2", false)
+				anim_tree.set(&"parameters/StateMachine/conditions/atacar_2", false)
 		elif current_node == &"Attack3":
 			combo_step = 3
 			_swing_hit_ids.clear()
 			_face_combat_target_or_camera()
 			if anim_tree:
-				anim_tree.set(&"parameters/conditions/atacar_3", false)
+				anim_tree.set(&"parameters/StateMachine/conditions/atacar_3", false)
 		elif current_node == &"Movement":
-			var had_c2 := bool(anim_tree.get(&"parameters/conditions/atacar_2")) if anim_tree else false
-			var had_c3 := bool(anim_tree.get(&"parameters/conditions/atacar_3")) if anim_tree else false
+			var had_c2 := bool(anim_tree.get(&"parameters/StateMachine/conditions/atacar_2")) if anim_tree else false
+			var had_c3 := bool(anim_tree.get(&"parameters/StateMachine/conditions/atacar_3")) if anim_tree else false
 			if anim_tree:
-				anim_tree.set(&"parameters/conditions/salir_rec", false)
+				anim_tree.set(&"parameters/StateMachine/conditions/salir_rec", false)
 			if not had_c2 and not had_c3:
 				combo_step = 0
 				_swing_hit_ids.clear()
@@ -765,13 +800,13 @@ func _process_active_melee_strike(current_node: StringName) -> void:
 	var step_idx := 0
 	if current_node == &"Attack1":
 		step_idx = 1
-		active = attack_state_elapsed >= 0.06 and attack_state_elapsed <= 0.34
+		active = attack_state_elapsed >= (0.06 / SOLDIER_ANIM_SPEED_SCALE) and attack_state_elapsed <= (0.34 / SOLDIER_ANIM_SPEED_SCALE)
 	elif current_node == &"Attack2":
 		step_idx = 2
-		active = attack_state_elapsed >= 0.08 and attack_state_elapsed <= 0.39
+		active = attack_state_elapsed >= (0.08 / SOLDIER_ANIM_SPEED_SCALE) and attack_state_elapsed <= (0.39 / SOLDIER_ANIM_SPEED_SCALE)
 	elif current_node == &"Attack3":
 		step_idx = 3
-		active = attack_state_elapsed >= 0.18 and attack_state_elapsed <= 0.82
+		active = attack_state_elapsed >= (0.18 / SOLDIER_ANIM_SPEED_SCALE) and attack_state_elapsed <= (0.82 / SOLDIER_ANIM_SPEED_SCALE)
 
 	_set_sword_hitbox_enabled(active)
 	if not active or step_idx == 0 or not get_tree():
